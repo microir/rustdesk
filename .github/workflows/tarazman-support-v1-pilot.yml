@@ -371,12 +371,25 @@ jobs:
         } catch {
             Write-Host "Ingore the printer driver error."
         }
+    - name: Fix6 verify persisted password fixture
+      shell: bash
+      run: |
+        python3 - <<'PY'
+        from pathlib import Path
+        p = Path('src/client/login_method.rs')
+        s = p.read_text(encoding='utf-8')
+        old = '        config.store(&id);\n        let session = Session::<FlutterHandler>::default();'
+        new = '        config.store(&id);\n        assert_eq!(PeerConfig::load(&id).password, config.password, "Fix6: initial persisted password fixture failed");\n        let session = Session::<FlutterHandler>::default();'
+        assert s.count(old) == 1, 'Fix6 fixture source mismatch'
+        p.write_text(s.replace(old, new), encoding='utf-8')
+        PY
     - name: Run the Rust tests
       shell: bash
       run: |
         # The build's own features, so the tests see the code that ships.
         FEATURES=$(python3 ./build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }} --print-features)
-        cargo test --locked --release --lib --features "$FEATURES"
+        cargo test --locked --release --lib --features "$FEATURES" client::login_method::tests::request_approval_preserves_saved_password -- --exact --test-threads=1
+        cargo test --locked --release --lib --features "$FEATURES" -- --test-threads=1
         # Its Windows tests run nowhere else.
         cargo test --locked --release -p clipboard
     - name: find Runner.res
